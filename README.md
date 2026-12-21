@@ -1,8 +1,76 @@
-# Jarvis Guardian
+# Jarvis Guardian — Agent
 
-**IDE security client for Claude Code, Cursor, and Codex CLI — thin client for a Jarvis Server.**
+**The client that puts data loss prevention in front of Claude Code, Cursor and
+Codex CLI.**
 
-Jarvis Guardian intercepts prompts, tool calls, and shell commands before they reach an AI model, and calls your organization's **Jarvis Server** to decide whether to block, mask, or pass them through. There is no local/offline detection backend and no per-project setup — one server, one global config, every IDE on the machine covered the same way.
+Jarvis Guardian intercepts prompts, tool calls, file attachments and shell
+commands *before* they reach an AI model, asks a
+[Jarvis Guardian Server](https://github.com/drona-jarvis-org/jarvis-guardian-server)
+what is in them, and gives you the choice: send it, mask the secrets,
+pseudonymise the personal data, or stop.
+
+Hooks are installed **globally**, not per project — every repository on the
+machine is covered the moment you install, including the ones you clone
+tomorrow.
+
+> **This is the client half.** Detection runs on the server, which is open
+> source too and runs offline by default:
+> **[jarvis-guardian-server](https://github.com/drona-jarvis-org/jarvis-guardian-server)**.
+> You need one running before the agent does anything useful.
+
+---
+
+## Supported IDEs
+
+| IDE | How it hooks in | Covers |
+|---|---|---|
+| **Claude Code** | `~/.claude/settings.json` hooks, plus a masking gateway on `ANTHROPIC_BASE_URL` | prompts, tool calls, shell commands, file reads, MCP results — and secrets masked on the wire |
+| **Cursor** | `~/.cursor/hooks.json` | prompts, tool calls, shell commands |
+| **Codex CLI** | `~/.codex/config.toml` | prompts, tool calls, shell commands |
+
+Install hooks for one or all: `jarvis-guardian --guard claude|cursor|codex|all`.
+
+Nothing is per project. An IDE update that strips a hook is re-asserted by the
+tray widget on its next refresh.
+
+## Supported operating systems
+
+| | macOS | Linux | Windows |
+|---|:--:|:--:|:--:|
+| Hooks for all three IDEs | ● | ● | ● |
+| Detection and blocking | ● | ● | ● |
+| Masking gateway + self-heal watcher | ● | ● | ● |
+| Tray / menu-bar widget | ● | ● | ● |
+| Autostart at login | launchd | `.desktop` | installer |
+| **Native review dialog** | ● | — | — |
+| **Choose a remediation when flagged** | all three IDEs | Claude Code only | Claude Code only |
+| Desktop notification banners | ● | — | — |
+| Installer package | `.pkg` | `install.sh` | `.ps1` |
+
+**macOS is the best-supported platform, and the gap is worth stating plainly.**
+
+The review dialog is drawn with `osascript`. Off macOS there is no dialog, and
+the agent **fails closed** — it never treats "could not ask" as consent.
+What that means per IDE:
+
+- **Claude Code** falls back to a numbered menu in the chat itself: the content
+  is blocked with the options listed, and your next message (`2`) carries the
+  answer. Fully usable, just a keystroke instead of a click.
+- **Cursor and Codex CLI** have no such fallback yet. Flagged content is
+  blocked, and there is no way to choose masking or anonymising from the
+  editor — you would have to remove the sensitive part yourself.
+
+So on Linux and Windows, treat Cursor and Codex as *block-only*. Giving them
+the same numbered-menu fallback Claude Code already has is the single highest
+value contribution to this repository, and the pattern to copy is right there
+in `cli/claude_hook.py` (search for `unavailable`).
+
+Desktop notification banners are macOS-only for the same reason. The events
+are still written to the audit log and shown in the tray; you just do not get
+a banner. Adding `notify-send` and Windows toasts is a contained change in
+`cli/_audit.py`.
+
+**Python 3.9+**, or use the self-contained binary, which bundles its own.
 
 ---
 
@@ -268,5 +336,51 @@ before this change.
 
 `--set-server` (and `--login --server-url ...`) now detect a genuine server change and clear the previous server's key/gateway state automatically — a stale key from the old server can't silently "look" signed in against the new one. You'll need to sign in again after switching, which is expected: different server, different account.
 
+## Building from source
+
+```bash
+git clone https://github.com/drona-jarvis-org/jarvis-guardian-agent.git
+cd jarvis-guardian-agent
+python -m venv .venv && source .venv/bin/activate
+pip install -e .
+jarvis-guardian --set-server http://localhost:8600
+jarvis-guardian --status
+```
+
+`pip install -e .` puts `jarvis-guardian` on your PATH pointing at the working
+tree, so an edit takes effect on the next invocation — which matters, because
+the hooks run the binary fresh each time.
+
+Self-contained binaries:
+
+| Target | Script |
+|---|---|
+| macOS (current arch) | `scripts/build.sh` |
+| macOS universal (Intel + Apple Silicon) | `scripts/build-universal.sh` |
+| macOS `.pkg` installer | `scripts/build_macos_pkg.sh` |
+| Windows | `scripts/build_windows.ps1` — see [`scripts/WINDOWS_BUILD.md`](scripts/WINDOWS_BUILD.md) |
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). The most useful contributions:
+
+- **The numbered-menu fallback for Cursor and Codex**, so Linux and Windows
+  users get a choice instead of a block. `cli/claude_hook.py` already does it;
+  the other two hooks do not handle `unavailable` at all.
+- **Another IDE or editor.** The hook layer is three small files
+  (`cli/claude_hook.py`, `cli/cursor_hook.py`, `cli/codex_hook.py`) over one
+  shared decision path — a fourth is mostly a matter of that editor's hook
+  format.
+- **Linux and Windows notifications**, as above.
+- **A case where the agent got in your way.** A prompt that should not have
+  been flagged, or a dialog at the wrong moment, is a real bug: a security tool
+  people route around protects nobody.
+
+## Security
+
+Found a way past the agent — a path that reaches the model without being
+inspected? Please report it privately: see [SECURITY.md](SECURITY.md).
+
 ## License
-See `LICENSE`.
+
+MIT — see [LICENSE](LICENSE).
