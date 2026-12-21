@@ -16,7 +16,9 @@ import argparse
 import os
 import sys
 
-__version__ = "2.1.10"
+# One source of truth: the package __init__. Three separate literals is how
+# this came to report 2.1.10 from --version while pip showed 1.0.0.
+from jarvis_guardian import __version__
 
 
 def main() -> None:

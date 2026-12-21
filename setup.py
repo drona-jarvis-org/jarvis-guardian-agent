@@ -1,17 +1,26 @@
-from setuptools import setup, find_packages
-from pathlib import Path
+import re
 
-readme = (Path(__file__).parent / "README.md")
+from pathlib import Path
+from setuptools import setup, find_packages
+
+HERE = Path(__file__).parent
+readme = HERE / "README.md"
 long_description = readme.read_text() if readme.exists() else ""
+
+# Read the version rather than import it: setup.py runs before the package's
+# dependencies exist, so importing jarvis_guardian here would fail on a clean
+# build machine.
+version = re.search(r'__version__\s*=\s*"([^"]+)"',
+                    (HERE / "jarvis_guardian" / "__init__.py").read_text()).group(1)
 
 setup(
     name="jarvis-guardian",
-    version="1.0.0",
+    version=version,
     author="Jarvis Guardian Team",
     description="IDE security layer for Cursor, Claude Code, and Codex CLI — intent guard, prompt sensitivity, and prompt optimization",
     long_description=long_description,
     long_description_content_type="text/markdown",
-    url="https://github.com/drona-jarvis-org/jarvis_guardian",
+    url="https://github.com/drona-jarvis-org/jarvis-guardian-agent",
     packages=find_packages(exclude=["tests", "test"]),
     python_requires=">=3.9",
     install_requires=["requests>=2.31.0", "psutil>=5.9.6"],
