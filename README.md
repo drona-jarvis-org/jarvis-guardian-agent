@@ -70,7 +70,9 @@ are still written to the audit log and shown in the tray; you just do not get
 a banner. Adding `notify-send` and Windows toasts is a contained change in
 `cli/_audit.py`.
 
-**Python 3.9+**, or use the self-contained binary, which bundles its own.
+**Python 3.10+**, or use the self-contained binary, which bundles its own.
+(3.9 reached end of life in October 2025; CI tests 3.10 and 3.12 on all three
+operating systems.)
 
 ---
 

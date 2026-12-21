@@ -13,10 +13,9 @@ jobs:
         # oldest Python it claims to support as well as the newest, and on all
         # three operating systems it installs hooks for.
         os: [ubuntu-latest, macos-latest, windows-latest]
-        python: ["3.9", "3.12"]
-        exclude:
-          - os: macos-latest
-            python: "3.9"   # not available on the arm64 runners
+        # 3.10 is the declared floor in setup.py; 3.9 is end-of-life and no
+        # longer available on the runners, so claiming it would be untested.
+        python: ["3.10", "3.12"]
 
     runs-on: ${{ matrix.os }}
 

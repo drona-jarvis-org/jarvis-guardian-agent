@@ -88,7 +88,7 @@ collapsing them is how a fallback quietly becomes a dead end.
 
 ## Code
 
-- Python 3.9+. The agent ships as a self-contained binary and runs on
+- Python 3.10+. The agent ships as a self-contained binary and runs on
   developers' machines, so the dependency list stays tiny — `requests` and
   `psutil`. A new runtime dependency needs a reason in the pull request.
 - Standard library over a package wherever it is close.

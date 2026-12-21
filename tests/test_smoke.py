@@ -39,6 +39,15 @@ def test_setup_py_declares_the_package_version():
     assert re.search(r'__version__\s*=\s*"[^"]+"', init)
 
 
+def test_setup_py_reads_files_with_an_explicit_encoding():
+    """setup.py runs under the user's locale encoding, which is cp1252 on
+    Windows. The README carries non-ASCII, so a bare read_text() made
+    `pip install` fail on Windows with a UnicodeDecodeError."""
+    import pathlib
+    setup = (pathlib.Path(__file__).resolve().parents[1] / "setup.py").read_text(encoding="utf-8")
+    assert ".read_text()" not in setup, "read_text() without an encoding breaks on Windows"
+
+
 def test_every_hook_module_imports():
     """A hook that cannot be imported fails for every event in every IDE."""
     import importlib
