@@ -150,7 +150,7 @@ def main() -> None:
         sys.exit(cmd_heal_gateway())
 
     if args.last_block:
-        from jarvis_guardian.cli._audit import read_last_block, _last_block_path
+        from jarvis_guardian.cli._audit import _last_block_path, read_last_block
         b = read_last_block()
         if not b:
             print(f"No block recorded yet. Log: {_last_block_path()}")

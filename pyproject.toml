@@ -1,0 +1,20 @@
+# Ruff config pinned in the repository so a contributor, CI and a maintainer
+# on a different ruff version all see the same result.
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+exclude = [".venv", "venv", "build", "dist", "bin"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "C4"]
+ignore = [
+    "E501",  # line length
+    "E741",  # ambiguous names, in inherited code
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["jarvis_guardian"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

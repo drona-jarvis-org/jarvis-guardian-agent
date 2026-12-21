@@ -19,7 +19,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from jarvis_guardian.cli import _server
 from jarvis_guardian.cli._audit import _debug_log
 
 _MENTION_RE = re.compile(r"@([^\s`'\"<>|]+)")

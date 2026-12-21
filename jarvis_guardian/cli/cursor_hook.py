@@ -15,8 +15,6 @@ import json
 import sys
 
 from jarvis_guardian.cli import _inspect, _server, _urlguard
-from jarvis_guardian.cli._context import gather_attachments
-from jarvis_guardian.cli._toolscan import review_and_remediate
 from jarvis_guardian.cli._audit import (
     _audit,
     _copy_to_clipboard,
@@ -29,6 +27,8 @@ from jarvis_guardian.cli._audit import (
     notify,
     write_last_block,
 )
+from jarvis_guardian.cli._context import gather_attachments
+from jarvis_guardian.cli._toolscan import review_and_remediate
 
 
 def _emit(obj: dict) -> None:
@@ -85,7 +85,6 @@ def main(hook_name: str | None = None) -> None:
         verdict = res["verdict"]
         reason = res["sensitive_reason"]
         found = _inspect.describe(verdict, reason, res["pii_types"])
-        from_attachment = bool(attachments) and not res["sensitive"]
         write_last_block("cursor", "beforeSubmitPrompt", found, detail=text[:400])
         _audit({"hook": "beforeSubmitPrompt", "source": "cursor",
                 "sensitive_content_blocked": bool(res["sensitive"]),
@@ -110,7 +109,7 @@ def main(hook_name: str | None = None) -> None:
                 _audit({"hook": "beforeSubmitPrompt", "source": "cursor",
                         "user_choice": "remediate_attachment_unsupported", "verdict": verdict})
                 _emit({"continue": False, "message": (
-                    f"🔒 The finding is inside an attached file — Jarvis can't rewrite an "
+                    "🔒 The finding is inside an attached file — Jarvis can't rewrite an "
                     "attachment in place. Remove or redact it, then resend."
                 )})
                 return

@@ -26,7 +26,6 @@ import json
 import sys
 
 from jarvis_guardian.cli import _inspect, _server, _urlguard
-from jarvis_guardian.cli._toolscan import review_and_remediate
 from jarvis_guardian.cli._audit import (
     _audit,
     _debug_log,
@@ -34,6 +33,7 @@ from jarvis_guardian.cli._audit import (
     show_block_dialog_once,
     write_last_block,
 )
+from jarvis_guardian.cli._toolscan import review_and_remediate
 
 
 def _emit(obj: dict) -> None:

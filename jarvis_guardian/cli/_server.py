@@ -1073,7 +1073,8 @@ def _wrap(text: str, width: int) -> list[str]:
     words, lines, cur = text.split(), [], ""
     for w in words:
         if len(cur) + len(w) + 1 > width:
-            lines.append(cur); cur = w
+            lines.append(cur)
+            cur = w
         else:
             cur = f"{cur} {w}".strip()
     if cur:

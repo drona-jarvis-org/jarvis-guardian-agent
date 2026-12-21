@@ -24,14 +24,13 @@ conversation history stays masked automatically without asking again.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 import tempfile
 from pathlib import Path
 
 from jarvis_guardian.cli import _inspect, _pii, _server, _urlguard
-from jarvis_guardian.cli._context import gather_attachments
-from jarvis_guardian.cli._toolscan import review_and_remediate
 from jarvis_guardian.cli._audit import (
     _audit,
     _clear_pending_decision,
@@ -42,12 +41,11 @@ from jarvis_guardian.cli._audit import (
     _take_pending_urls,
     _write_pending_decision,
     _write_session_prompt,
-    choose_action_once,
     notify,
-    show_block_dialog_once,
     write_last_block,
 )
-import hashlib
+from jarvis_guardian.cli._context import gather_attachments
+from jarvis_guardian.cli._toolscan import review_and_remediate
 
 _READ_TOOLS = {"read", "readfile", "read_file", "view", "cat", "open",
                "get_file_contents", "file_read", "viewfile"}
