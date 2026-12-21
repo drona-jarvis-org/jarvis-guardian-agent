@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeSubmitPrompt": [
+      {
+        "command": "bash -c 'JG=$(command -v jarvis-guardian 2>/dev/null); for _d in \"$HOME/.local/bin\" \"/usr/local/bin\" \"/opt/homebrew/bin\"; do [ -z \"$JG\" ] && [ -x \"$_d/jarvis-guardian\" ] && JG=\"$_d/jarvis-guardian\"; done; test -x \"${JG:-}\" || { printf \"{\\\"continue\\\":true}\"; exit 0; }; A=(); for f in .cursor/cursor_gate_config.json .claude/cursor_gate_config.json; do [ -f \"$f\" ] && { A+=(--cursor_gate_config \"$f\"); break; }; done; [ -n \"${JARVIS_CURSOR_GATE_CONFIG:-}\" ] && A=(--cursor_gate_config \"$JARVIS_CURSOR_GATE_CONFIG\"); [ -n \"${JARVIS_CURSOR_GATE_BACKEND:-}\" ] && A+=(--cursor_gate_backend \"$JARVIS_CURSOR_GATE_BACKEND\"); for f in .cursor/jarvis_guardian_obligations.txt .claude/jarvis_guardian_obligations.txt; do [ -f \"$f\" ] && { A+=(--obligation_file_path \"$f\"); break; }; done; for f in .cursor/jarvis_guardian_prompt_optimizer.txt .claude/jarvis_guardian_prompt_optimizer.txt; do [ -f \"$f\" ] && { A+=(--optimizer_system_path \"$f\"); break; }; done; exec \"$JG\" \"${A[@]}\" --cursor_hook beforeSubmitPrompt'"
+      }
+    ],
+    "preToolUse": [
+      {
+        "command": "bash -c 'JG=$(command -v jarvis-guardian 2>/dev/null); for _d in \"$HOME/.local/bin\" \"/usr/local/bin\" \"/opt/homebrew/bin\"; do [ -z \"$JG\" ] && [ -x \"$_d/jarvis-guardian\" ] && JG=\"$_d/jarvis-guardian\"; done; test -x \"${JG:-}\" || { printf \"{\\\"continue\\\":true}\"; exit 0; }; A=(); for f in .cursor/cursor_gate_config.json .claude/cursor_gate_config.json; do [ -f \"$f\" ] && { A+=(--cursor_gate_config \"$f\"); break; }; done; [ -n \"${JARVIS_CURSOR_GATE_CONFIG:-}\" ] && A=(--cursor_gate_config \"$JARVIS_CURSOR_GATE_CONFIG\"); [ -n \"${JARVIS_CURSOR_GATE_BACKEND:-}\" ] && A+=(--cursor_gate_backend \"$JARVIS_CURSOR_GATE_BACKEND\"); for f in .cursor/jarvis_guardian_obligations.txt .claude/jarvis_guardian_obligations.txt; do [ -f \"$f\" ] && { A+=(--obligation_file_path \"$f\"); break; }; done; for f in .cursor/jarvis_guardian_prompt_optimizer.txt .claude/jarvis_guardian_prompt_optimizer.txt; do [ -f \"$f\" ] && { A+=(--optimizer_system_path \"$f\"); break; }; done; exec \"$JG\" \"${A[@]}\" --cursor_hook preToolUse'"
+      }
+    ],
+    "beforeShellExecution": [
+      {
+        "command": "bash -c 'JG=$(command -v jarvis-guardian 2>/dev/null); for _d in \"$HOME/.local/bin\" \"/usr/local/bin\" \"/opt/homebrew/bin\"; do [ -z \"$JG\" ] && [ -x \"$_d/jarvis-guardian\" ] && JG=\"$_d/jarvis-guardian\"; done; test -x \"${JG:-}\" || { printf \"{\\\"continue\\\":true}\"; exit 0; }; A=(); for f in .cursor/cursor_gate_config.json .claude/cursor_gate_config.json; do [ -f \"$f\" ] && { A+=(--cursor_gate_config \"$f\"); break; }; done; [ -n \"${JARVIS_CURSOR_GATE_CONFIG:-}\" ] && A=(--cursor_gate_config \"$JARVIS_CURSOR_GATE_CONFIG\"); [ -n \"${JARVIS_CURSOR_GATE_BACKEND:-}\" ] && A+=(--cursor_gate_backend \"$JARVIS_CURSOR_GATE_BACKEND\"); for f in .cursor/jarvis_guardian_obligations.txt .claude/jarvis_guardian_obligations.txt; do [ -f \"$f\" ] && { A+=(--obligation_file_path \"$f\"); break; }; done; for f in .cursor/jarvis_guardian_prompt_optimizer.txt .claude/jarvis_guardian_prompt_optimizer.txt; do [ -f \"$f\" ] && { A+=(--optimizer_system_path \"$f\"); break; }; done; exec \"$JG\" \"${A[@]}\" --cursor_hook beforeShellExecution'"
+      }
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+hooks_audit/
+jarvis-graphify-out/
+config.txt
+.DS_Store
+*.env
+.env
+bin/
+# Legacy per-IDE gate configs — contain real LLM credentials, never commit
+.claude/cursor_gate_config.json
+.cursor/cursor_gate_config.json
+.codex/cursor_gate_config.json
+cursor_gate_config.json
