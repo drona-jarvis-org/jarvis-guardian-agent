@@ -81,10 +81,18 @@ operating systems.)
 Get the install command from your Jarvis Server's download page: `<your-server-url>/download`. It gives you two options, both pointed at that server automatically (no URL to type):
 
 **Recommended — one-liner (no security prompt):**
+
 ```bash
 curl -fsSL <your-server-url>/download/setup/macos | bash
 ```
-Same one-liner works for Linux. For Windows, the download page gives you a PowerShell script instead.
+
+```bash
+curl -fsSL <your-server-url>/download/setup/linux | bash
+```
+
+```powershell
+irm <your-server-url>/download/setup/windows | iex
+```
 
 **macOS installer package:** `<your-server-url>/download/installer/macos` gives you a double-click `JarvisGuardian.pkg`. Unless it's signed with an Apple Developer ID, macOS Gatekeeper will block it on first open — right-click ▸ Open, or run `sudo installer -pkg JarvisGuardian.pkg -target /`. The curl one-liner above doesn't hit this at all, so it's the friction-free default.
 
@@ -333,6 +341,31 @@ before this change.
 | `jarvis-guardian --version` | Print version |
 
 `--configure` (server URL + username + password → api_key) still works for non-interactive/headless setups where a browser isn't available, but `--login` is the default path.
+
+## Running without the agent
+
+If you cannot install anything on a machine, the server can sit in the path
+on its own. Point the client's base URL at it:
+
+```bash
+export ANTHROPIC_BASE_URL=<your-server-url>/api/v1/gateway/claude/$API_KEY
+export OPENAI_BASE_URL=<your-server-url>/api/v1/gateway/openai/$API_KEY
+```
+
+Requests are masked and anonymised on the way out and de-anonymised on the
+way back, and every decision is recorded — with nothing installed.
+
+What you give up is everything that is not traffic: a file this agent reads
+and never sends, a shell command it runs locally, the URL guard on downloads,
+and the dialog that asks you what to do at the moment it matters. The gateway
+sees traffic; the agent sees behaviour. Running both is the usual answer.
+
+The `openai` path speaks the chat-completions dialect, so it also covers
+Azure OpenAI, LiteLLM, vLLM, TGI, Ollama, Together and Groq. See
+[docs/GATEWAY.md](https://github.com/drona-jarvis-org/jarvis-guardian-server/blob/main/docs/GATEWAY.md)
+in the server repository.
+
+---
 
 ## Switching Servers
 

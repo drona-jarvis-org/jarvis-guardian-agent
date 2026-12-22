@@ -314,19 +314,24 @@ def _session_path() -> Path:
 
 
 def _audit_server_url() -> str:
-    """The Jarvis Server to forward audit events to — the same server_url set by
+    """The server to forward audit events to — the same server_url set by
     `jarvis-guardian --configure` (~/.jarvis_guardian/config.json)."""
     env = (os.environ.get("JARVIS_AUDIT_URL") or "").strip()
     if env:
         return env.rstrip("/")
+    return str(_audit_config().get("server_url", "")).rstrip("/")
+
+
+def _audit_config() -> dict:
     try:
         import json as _json
         cfg_path = Path.home() / ".jarvis_guardian" / "config.json"
         if cfg_path.exists():
-            return str(_json.loads(cfg_path.read_text(encoding="utf-8")).get("server_url", "")).rstrip("/")
+            cfg = _json.loads(cfg_path.read_text(encoding="utf-8"))
+            return cfg if isinstance(cfg, dict) else {}
     except Exception:
         pass
-    return ""
+    return {}
 
 
 def _post_to_audit_server(record: dict) -> None:
@@ -350,12 +355,19 @@ def _post_to_audit_server(record: dict) -> None:
         import urllib.request
 
         body = json.dumps(record, ensure_ascii=False).encode()
+        headers = {"Content-Type": "application/json"}
+        # The audit endpoint authenticates. It used to be open, which meant
+        # anyone who could reach the server could forge entries in the record
+        # the security owner reviews — so the key the rest of the client
+        # already holds travels with the event too. No key means the event is
+        # dropped rather than rejected noisily: an unconfigured client should
+        # stay silent, not fail a hook.
+        api_key = str(_audit_config().get("api_key", "")).strip()
+        if not api_key:
+            return
+        headers["X-Api-Key"] = api_key
         req = urllib.request.Request(
-            url + "/api/v1/ingest",
-            data=body,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
+            url + "/api/v1/ingest", data=body, headers=headers, method="POST")
         urllib.request.urlopen(req, timeout=2)
     except Exception:
         pass
