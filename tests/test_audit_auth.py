@@ -69,3 +69,33 @@ def test_no_server_configured_is_silent(tmp_path, monkeypatch):
                             AssertionError("posted with no server configured")))
 
     _audit._post_to_audit_server({"hook": "UserPromptSubmit"})
+
+
+def test_project_audit_dir_ignores_itself(tmp_path, monkeypatch):
+    """`.git` is one of the markers, so this directory lands inside whatever
+    repository the developer is working in, carrying their hostname and
+    username. Without a self-ignore it shows up untracked in every project
+    and gets committed by accident."""
+    from jarvis_guardian.cli import _audit
+
+    (tmp_path / ".git").mkdir()
+    monkeypatch.chdir(tmp_path)
+
+    d = _audit._project_audit_dir()
+    assert d is not None and d.is_dir()
+
+    ignore = d / ".gitignore"
+    assert ignore.exists(), "hooks_audit/ must ignore itself"
+    assert ignore.read_text().strip().endswith("*")
+
+
+def test_self_ignore_is_restored_if_deleted(tmp_path, monkeypatch):
+    from jarvis_guardian.cli import _audit
+
+    (tmp_path / ".git").mkdir()
+    monkeypatch.chdir(tmp_path)
+
+    d = _audit._project_audit_dir()
+    (d / ".gitignore").unlink()
+    d2 = _audit._project_audit_dir()
+    assert (d2 / ".gitignore").exists()

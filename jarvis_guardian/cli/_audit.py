@@ -283,11 +283,33 @@ def _global_audit_dir() -> Path:
 
 
 def _project_audit_dir() -> Path | None:
-    """Per-project hooks_audit dir if CWD looks like a guarded project, else None."""
+    """Per-project hooks_audit dir if CWD looks like a guarded project, else None.
+
+    The directory ignores itself. `.git` is one of the markers, so this is
+    created inside whatever repository the developer happens to be working
+    in, and the lines written there carry their hostname and username. Left
+    untracked it shows up in `git status` in every project and gets committed
+    by accident; a tool whose job is to stop data leaving the machine should
+    not be the thing scattering identifying telemetry through other people's
+    repositories.
+
+    A `.gitignore` holding `*` inside the directory covers every repository
+    without editing anyone's own ignore file.
+    """
     for marker in (".claude", ".cursor", ".jarvis_guardian", ".git"):
         if (Path.cwd() / marker).exists():
             d = Path.cwd() / "hooks_audit"
+            existed = d.exists()
             d.mkdir(parents=True, exist_ok=True)
+            ignore = d / ".gitignore"
+            if not existed or not ignore.exists():
+                try:
+                    ignore.write_text("# Written by Jarvis Guardian. Local audit\n"
+                                      "# trail -- it carries this machine's hostname\n"
+                                      "# and username and is not meant to be shared.\n"
+                                      "*\n", encoding="utf-8")
+                except OSError:
+                    pass          # read-only checkout: still return the dir
             return d
     return None
 
