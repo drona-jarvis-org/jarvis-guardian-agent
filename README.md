@@ -378,7 +378,7 @@ git clone https://github.com/drona-jarvis-org/jarvis-guardian-agent.git
 cd jarvis-guardian-agent
 python -m venv .venv && source .venv/bin/activate
 pip install -e .
-jarvis-guardian --set-server http://localhost:8600
+jarvis-guardian --set-server http://localhost:8610
 jarvis-guardian --status
 ```
 

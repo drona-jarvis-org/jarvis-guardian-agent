@@ -12,10 +12,12 @@ pip install -e .
 You need a server to talk to. Run one from
 [jarvis-guardian-server](https://github.com/drona-jarvis-org/jarvis-guardian-server)
 — `JG_MODE=regex` starts in about a second and needs no model download, which
-makes it the right target for agent development:
+makes it the right target for agent development. The agent talks to the
+**control plane**, on `:8610`; the detection engine behind it is internal and
+is not published:
 
 ```bash
-jarvis-guardian --set-server http://localhost:8600
+jarvis-guardian --set-server http://localhost:8610
 jarvis-guardian --status
 ```
 
