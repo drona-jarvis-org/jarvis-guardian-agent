@@ -83,8 +83,8 @@ operating systems.)
 > deployed server has none: `/download/bin/macos` answers 404 and the script
 > stops at `could not download the client`. The `/download` page says so
 > honestly — it shows **"not published yet"** and greys the button out. Build
-> the client and upload it first (see [Building the client](#building-the-client)),
-> or install from source. This repository's releases carry no prebuilt
+> the client and upload it first (see [Building from source](#building-from-source)),
+> or install from source — the next section. This repository's releases carry no prebuilt
 > binaries, so there is nothing to curl from GitHub either.
 
 Once your server has a build, get the install command from its download page:
@@ -107,38 +107,22 @@ irm <your-server-url>/download/setup/windows | iex
 
 **macOS installer package:** `<your-server-url>/download/installer/macos` gives you a double-click `JarvisGuardian.pkg`. Unless it's signed with an Apple Developer ID, macOS Gatekeeper will block it on first open — right-click ▸ Open, or run `sudo installer -pkg JarvisGuardian.pkg -target /`. The curl one-liner above doesn't hit this at all, so it's the friction-free default.
 
-### Install from source
+### No build on your server yet?
 
-Works on any machine with Python 3.9+ and needs nothing published. This is
-the path to use for a development server, and the one these docs are tested
-against:
+Install from source instead — it needs nothing published and is the path
+these docs are tested against. See
+**[Building from source](#building-from-source)**: clone, `pip install -e .`,
+`--set-server`, `--status`. Then `--login`, `--guard` to wire the IDE hooks
+and `--install-tray` for the menu-bar widget; those are exactly the steps the
+setup script would have run for you.
 
-```bash
-git clone https://github.com/drona-jarvis-org/jarvis-guardian-agent.git
-cd jarvis-guardian-agent
-python3 -m venv .venv && ./.venv/bin/pip install .
-./.venv/bin/jarvis-guardian --version
-```
+`--status` reports `Not configured` until you sign in. That is correct, not
+an error.
 
-Then point it at your server and check it can reach it:
-
-```bash
-./.venv/bin/jarvis-guardian --set-server https://<your-server-url>
-./.venv/bin/jarvis-guardian --status
-```
-
-`--status` reports `Not configured` until you sign in — that is correct, not
-an error. Sign in with `--login` (below), then `--guard` to install the IDE
-hooks and `--install-tray` for the menu-bar widget. Those are the same steps
-the setup script runs for you; running them yourself is the whole difference.
-
-### Building the client
-
-`scripts/build.sh` (or `build-universal.sh` for a macOS universal binary,
-`build_windows.ps1` on Windows) produces the self-contained executable.
-Upload it to your server through `POST /api/v1/install/upload`, after which
-`/download/bin/<os>` serves it and the one-liner above works. Until you do,
-`/download/manifest` reports `{"installers":{}}`.
+To make the one-liner work for everyone else, build the self-contained client
+(same section, `scripts/build.sh` and friends) and upload it to your server
+with `POST /api/v1/install/upload`. After that `/download/bin/<os>` serves it
+and `/download/manifest` stops reporting `{"installers":{}}`.
 
 ### What the installer does
 1. Downloads the `jarvis-guardian` binary (self-contained, no Python needed) to `~/.local/bin`.
