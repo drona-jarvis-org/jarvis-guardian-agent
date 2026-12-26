@@ -180,14 +180,29 @@ def _handle_inspect_reply(choice: str, pending: dict) -> None:
     # easy to miss, and silence here reads as "de-anonymisation is broken"
     # rather than "restoration was never in the path".
     if choice in ("anonymise", "mask_and_anonymise") and not _server.deanonymisation_will_happen():
+        # Rather than send someone away to a terminal, offer to do the part
+        # that can be done from here. Only the restart genuinely needs them:
+        # ANTHROPIC_BASE_URL is read once at launch, so nothing written now
+        # reaches this window either way.
+        state, _ = _server.gateway_state()
+        state = _server.offer_to_enable_gateway(state)
         _audit({"hook": "UserPromptSubmit", "source": "claude_code",
                 "user_choice": choice, "verdict": verdict,
-                "deanonymisation_unavailable": True})
-        note += (
-            "\n\nALSO TELL THE USER, verbatim: 'Note: the masking gateway is not active for "
-            "this window, so the pseudonyms above will NOT be restored to the real values in "
-            "this reply. Run: jarvis-guardian --enable-gateway, then restart your IDE.'"
-        )
+                "deanonymisation_unavailable": True, "gateway_state": state})
+        if state == "enabled_restart_needed":
+            tail = ("the masking gateway has just been switched on, but this window "
+                    "started before that, so the pseudonyms above will NOT be restored "
+                    "in this reply. Fully quit and reopen the IDE and they will be, from "
+                    "then on.")
+        elif state == "stale_window":
+            tail = ("the masking gateway is on but this window started before it "
+                    "activated, so the pseudonyms above will NOT be restored in this "
+                    "reply. Fully quit and reopen the IDE.")
+        else:
+            tail = ("the masking gateway is not active for this window, so the "
+                    "pseudonyms above will NOT be restored to the real values in this "
+                    "reply. Run: jarvis-guardian --enable-gateway, then restart your IDE.")
+        note += f"\n\nALSO TELL THE USER, verbatim: 'Note: {tail}'"
 
     _emit_allow_with_notice(note)
 
@@ -245,6 +260,94 @@ def _write_masked_temp(original_path: str, masked_content: str) -> str | None:
         return tmp
     except OSError:
         return None
+
+
+# A file the IDE reads goes to the model as surely as a typed prompt, and
+# until now the only thing standing in front of it was a filename regex.
+# 256 KiB is where "read it and scan it" stops being free; beyond that the
+# file is scanned but not rewritten (see below).
+_MAX_FILE_SCAN_BYTES = 256 * 1024
+
+
+def _review_file_content(fp: str, tool_input: dict) -> bool:
+    """Scan what a file actually contains, and hand over a remediated copy.
+
+    The filename gate above knows names, not contents. `.env.staging` is on
+    its list; `customers.csv` is not, so a spreadsheet of real people went
+    to the model untouched -- and because that gate exists to catch
+    credentials, its only answers were block and mask. Nothing in the file
+    path could pseudonymise, which is the one remediation a document full of
+    personal data actually wants: masked PII destroys the document, and a
+    blocked file helps nobody who needed the model to read it.
+
+    So: same content pipeline as a prompt and a tool result, same dialog,
+    same choices -- anonymise, mask, both, or stop -- decided by what is in
+    the file rather than by what it is called.
+
+    Returns True when this function has emitted and the hook must stop.
+    """
+    p = Path(fp)
+    # Never re-scan our own output: the remediated copy we hand back is a
+    # real path and the IDE reads it like any other.
+    if p.name.startswith("jg_masked_"):
+        return False
+    try:
+        if not p.is_file():
+            return False
+        size = p.stat().st_size
+        content = p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError, ValueError):
+        return False        # binary, unreadable, a device -- names are all we have
+    if not content.strip():
+        return False
+
+    oversize = size > _MAX_FILE_SCAN_BYTES
+    review = review_and_remediate(
+        content[:_MAX_FILE_SCAN_BYTES], "claude_code",
+        dialog_title="Jarvis Guardian — Review File")
+
+    if review["outcome"] in ("clean", "proceed"):
+        return False
+
+    if review["outcome"] == "remediated":
+        if oversize:
+            # Only the head was scanned, so only the head could be
+            # remediated. Handing back a file whose first 256 KiB is clean
+            # and whose tail is not would be worse than refusing it, because
+            # it would look handled.
+            _audit({"hook": "PreToolUse", "source": "claude_code",
+                    "file_content_review": "oversize_block", "file": fp,
+                    "sensitive_scan_response": review["found"]})
+            _block(f"🔒 Jarvis Guardian stopped `{p.name}` — it contains "
+                   f"{review['found']}, and at {size // 1024} KiB it is past the "
+                   f"{_MAX_FILE_SCAN_BYTES // 1024} KiB this can remediate in full. "
+                   f"Nothing was sent.")
+            return True
+        tmp = _write_masked_temp(fp, review["value"])
+        if not tmp:
+            _block(f"🔒 Jarvis Guardian stopped `{p.name}` — it contains "
+                   f"{review['found']} and the remediated copy could not be "
+                   f"written. Nothing was sent.")
+            return True
+        _audit({"hook": "PreToolUse", "source": "claude_code",
+                "file_content_review": "remediated", "file": fp,
+                "sensitive_scan_response": review["found"]})
+        notify("Jarvis Guardian — File Remediated",
+               f"{p.name}: {review['found'][:70]} — the model is reading a "
+               f"remediated copy.", sound=False)
+        new_input = dict(tool_input)
+        new_input["file_path"] = tmp
+        new_input.pop("path", None)
+        _emit({"toolInput": new_input})
+        return True
+
+    # 'stop' -- chosen, timed out, or no way to ask. Never pass it through.
+    _audit({"hook": "PreToolUse", "source": "claude_code",
+            "file_content_review": "stop", "file": fp,
+            "sensitive_scan_response": review["found"]})
+    _block(f"🔒 Jarvis Guardian withheld `{p.name}` — it contains "
+           f"{review['found']}.\n\nNo remediation was confirmed.")
+    return True
 
 
 def main(hook_name: str | None = None) -> None:
@@ -391,6 +494,13 @@ def main(hook_name: str | None = None) -> None:
                     "credentials and was not shared with the model."
                 )
                 return
+
+        # The name said nothing. Read the file and judge it on its contents,
+        # which is the only way a document of personal data -- from disk, from
+        # an MCP server, dropped into the project by anyone -- ever gets
+        # pseudonymised rather than ignored or bluntly blocked.
+        if tool_name.lower() in _READ_TOOLS and fp and _review_file_content(fp, tool_input):
+            return
 
         # Download / URL guard for shell commands (curl/wget/git + pkg managers).
         if is_bash and candidate and _handle_command_urls(tool_name, candidate):

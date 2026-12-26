@@ -285,6 +285,53 @@ def deanonymisation_will_happen() -> bool:
     return False
 
 
+def offer_to_enable_gateway(state: str) -> str:
+    """The gateway is what restores pseudonyms. Offer to turn it on, here.
+
+    Telling someone to go and run `jarvis-guardian --enable-gateway` is a
+    worse answer than doing it, because the only part that genuinely needs
+    a human is the restart: ANTHROPIC_BASE_URL is read once at process
+    launch, so no amount of config written now reaches this window.
+
+    It is still asked rather than done, and that is deliberate. Enabling the
+    gateway routes ALL of this IDE's model traffic through the Jarvis
+    server, and if that server is down the IDE's requests fail rather than
+    quietly bypassing it. That is the right failure mode for a masking
+    proxy, but it is not a change to make behind someone's back.
+
+    Only `disabled` and `key_rotated` are worth asking about -- the other
+    states need a restart and nothing else, so asking would be noise.
+
+    Returns the state after the attempt: "enabled_restart_needed" when the
+    config was written, otherwise the state it was handed.
+    """
+    if state not in ("disabled", "key_rotated"):
+        return state
+    from jarvis_guardian.cli._audit import show_block_dialog_once
+    why = ("The masking gateway is off, so the pseudonyms in this reply will "
+           "not be restored to the real values."
+           if state == "disabled" else
+           "The masking gateway is configured with an old key, so replies "
+           "cannot be restored until it is refreshed.")
+    answer = show_block_dialog_once(
+        f"gateway-offer-{state}",
+        "Jarvis Guardian — Restore Real Values In Replies?",
+        f"{why}\n\nTurning it on routes this IDE's model traffic through "
+        f"the Jarvis server, and takes effect after you restart the IDE.",
+        action_label="Turn On Gateway",
+        second_action_label="Not Now")
+    # show_block_dialog returns 'mask' for the middle (action) button --
+    # see its docstring. 'mask2' is the third button, here "Not Now".
+    if answer != "mask":
+        return state
+    try:
+        rc = cmd_enable_gateway()
+    except Exception as exc:  # noqa: BLE001
+        _debug_log(f"[gateway] enable from dialog failed: {exc!r}")
+        return state
+    return "enabled_restart_needed" if rc == 0 else state
+
+
 def gateway_configured_but_inactive() -> bool:
     """Back-compat wrapper: True when restoration will NOT happen."""
     return not deanonymisation_will_happen()
