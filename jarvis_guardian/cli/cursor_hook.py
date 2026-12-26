@@ -28,6 +28,7 @@ from jarvis_guardian.cli._audit import (
     write_last_block,
 )
 from jarvis_guardian.cli._context import gather_attachments
+from jarvis_guardian.cli._mcpchain import should_review
 from jarvis_guardian.cli._toolscan import review_and_remediate
 
 
@@ -209,6 +210,18 @@ def main(hook_name: str | None = None) -> None:
         # the old silent auto-mask/auto-redact behaviour, and why tool-call
         # plumbing (an MCP envelope's own URL, an embedded auth token) is
         # excluded from the scan entirely rather than remediated.
+        # A single MCP read is a chain of calls -- list, search, open, page --
+        # and only the last carries the document. Reviewing every link puts
+        # dialogs about cursors and acks in front of the user, which is how
+        # people learn to click through the one that mattered. Skipped only
+        # when there is nothing substantive left after plumbing, or when the
+        # identical text was already reviewed -- never new content.
+        _review_it, _skip_why = should_review(raw_result, tool_name=tool_name)
+        if not _review_it:
+            _debug_log(f"[cursor_hook] PostToolUse skipped: {_skip_why}")
+            _emit({})
+            return
+
         review = review_and_remediate(raw_result, "cursor",
                                       dialog_title="Jarvis Guardian — Review Tool Result")
         if review["outcome"] == "clean":
