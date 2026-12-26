@@ -991,7 +991,12 @@ def cmd_configure(server_url: str = "", username: str = "", password: str = "") 
     print("Jarvis Guardian — configure client")
     print("─" * 40)
     if not server_url:
-        server_url = input("Server URL (e.g. http://localhost:7534): ").strip()
+        # 8610 is the port the control plane actually publishes -- the one
+        # docker-compose maps, .env.example sets and the README uses. This
+        # prompt used to suggest 7534, which nothing has ever listened on,
+        # at the single moment a user has to type a URL and has no other
+        # hint. The reward for trusting it is "Connection refused".
+        server_url = input("Server URL (e.g. http://localhost:8610): ").strip()
     if not username:
         username = input("Username: ").strip()
     if not password:
