@@ -238,6 +238,22 @@ def _call(method: str, path: str, payload: dict | None = None,
 
 # ── The command ─────────────────────────────────────────────────────────────
 
+def _with_device(url: str, device: str) -> str:
+    """Put the device id on the report link.
+
+    The report is addressed by user id, email and device id, and on a
+    machine that has not signed in to the dashboard the device id is the
+    only one of the three the browser can present. Without it the link
+    this command prints -- the first thing anyone clicks -- would 403 in
+    exactly the case it exists for. The page stores it and strips it from
+    the address bar.
+    """
+    if not url or not device:
+        return url
+    sep = "&" if "?" in url else "?"
+    return f"{url}{sep}d={urllib.parse.quote(device)}"
+
+
 def run(folder: str = "", *, quiet: bool = False) -> int:
     root = Path(folder or os.getcwd()).expanduser().resolve()
     if not root.is_dir():
@@ -265,7 +281,7 @@ def run(folder: str = "", *, quiet: bool = False) -> int:
         print("✗ could not start the scan on the server", file=sys.stderr)
         return 1
     scan_id = started["scan_id"]
-    report_url = started.get("report_url", "")
+    report_url = _with_device(started.get("report_url", ""), ctx["device_id"])
 
     say("\n  walking…", end="", flush=True)
     paths = discover(root)
@@ -304,7 +320,8 @@ def run(folder: str = "", *, quiet: bool = False) -> int:
                 {"files_seen": len(paths),
                  "duration_ms": int((time.time() - t0) * 1000)})
     summary = (fin or {}).get("summary", {})
-    report_url = (fin or {}).get("report_url", report_url)
+    report_url = _with_device((fin or {}).get("report_url", ""),
+                              ctx["device_id"]) or report_url
 
     by_sev = summary.get("by_severity", {})
     total = summary.get("total", done["findings"])

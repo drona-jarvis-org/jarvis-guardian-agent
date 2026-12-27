@@ -103,3 +103,14 @@ def test_it_refuses_when_not_configured(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(_secscan, "read_config", lambda: {})
     assert _secscan.run(str(tmp_path)) == 2
     assert "--configure" in capsys.readouterr().err
+
+
+def test_the_printed_link_carries_the_device_id():
+    """Without it the link 403s on a machine that has never signed in --
+    which is the case it exists for."""
+    u = _secscan._with_device("https://g.example.com/security-scan/s_1", "dev_x1")
+    assert u == "https://g.example.com/security-scan/s_1?d=dev_x1"
+    # and it appends, rather than clobbering, an existing query string
+    u2 = _secscan._with_device("https://g/x?a=1", "dev_x1")
+    assert u2 == "https://g/x?a=1&d=dev_x1"
+    assert _secscan._with_device("", "dev_x1") == ""
