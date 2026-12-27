@@ -348,6 +348,56 @@ Cursor and Codex don't document a per-hook timeout, so nothing is written for
 them; if a scan outlives their internal limit they behave like Claude Code did
 before this change.
 
+## Scanning a project
+
+Everything above guards data **on its way out**. This answers the other
+question: what is already sitting in this repository?
+
+```bash
+jarvis-guardian --security-scan             # the current directory
+jarvis-guardian --security-scan ~/code/api  # somewhere else
+jarvis-guardian --security-scan --quiet     # just the report link
+```
+
+```
+Jarvis Guardian — security scan
+  project : payments-api
+  folder  : /Users/priya/code/payments-api
+  repo    : acme/payments-api (main)
+  device  : dev_7f3a9c21b4e05d8f6a1c
+  user    : priya  priya@acme.com
+
+  walking… 1,284 file(s) to scan
+  scanning… 100%  1284/1284 files  7 finding(s)
+
+⚠ 7 finding(s) across 4 file(s) in 11.3s
+  2 critical · 3 high · 2 medium
+  2 credential(s) — rotate these, do not just delete the line
+
+Report: https://guardian.example.com/security-scan/scan_9f21c4e7a8b3
+```
+
+It **exits non-zero when a credential is found**, so CI can gate on it. PII
+alone exits zero — a person's name in a test fixture is not a build failure.
+
+**What is sent** is the text of the files, because detection lives on the
+server: the regex bank, the validators and the NER ensemble are not things
+you ship to every laptop. **What is kept** is the file path, the line, the
+entity type, the severity and a masked preview — never the file contents,
+and never the detected value. The report is built to be shared, so it must
+not be a second copy of the secrets it reports.
+
+Dependencies, build output, binaries and lockfiles are skipped before they
+are opened, which is most of the speed. Batches upload four at a time.
+
+The report is filed under your username, your email, and a **device id** —
+a random identifier written once to the agent's config, not a MAC address
+or disk serial. That device id is what lets the printed link open the
+report on a machine that has never signed in to the dashboard.
+
+To scan a repository you do not have checked out — or every repo in an org
+— use **Security scans** in the dashboard instead; the server clones it.
+
 ## Command Reference
 
 | Command | What it does |
@@ -355,6 +405,7 @@ before this change.
 | `jarvis-guardian --login [--server-url URL]` | Browser sign-in; fetches and stores your key |
 | `jarvis-guardian --set-server URL` | Point at a different Jarvis Server (clears the old server's key automatically) |
 | `jarvis-guardian --status` | Show config, server reachability, and the timeout ladder |
+| `jarvis-guardian --security-scan [FOLDER]` | Scan a project for secrets and sensitive data; publishes a report on the server and prints its link. Exits non-zero if a credential was found |
 | `jarvis-guardian --configure-timeout [SECONDS]` | Show or set the per-request timeout (default 600). The IDE hook timeout is derived from it — re-run `--guard` afterwards |
 | `jarvis-guardian --configure-timeout N --dialog-timeout M` | Also set how long the review dialog waits (default 300; expiry = Stop) |
 | `jarvis-guardian --guard [claude\|cursor\|codex\|all]` | (Re)install IDE hooks (default: all) |

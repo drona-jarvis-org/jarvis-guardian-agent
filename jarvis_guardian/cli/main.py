@@ -44,6 +44,12 @@ def main() -> None:
     parser.add_argument("--username", metavar="USER", help="Username (for non-interactive --configure)")
     parser.add_argument("--password", metavar="PASS", help="Password (for non-interactive --configure)")
     parser.add_argument("--status", action="store_true", help="Show client config + server reachability")
+    parser.add_argument("--security-scan", nargs="?", const="", metavar="FOLDER",
+                        help="Scan a project folder for secrets and sensitive "
+                             "data, and publish the report on the server. "
+                             "Defaults to the current directory.")
+    parser.add_argument("--quiet", action="store_true",
+                        help="With --security-scan: print only the report URL.")
     parser.add_argument("--configure-timeout", nargs="?", const="", metavar="SECONDS",
                         help="Set how long to wait on the Jarvis Server (default 600 = 10 min). "
                              "The IDE hook timeout is derived from it. Omit the value to show current timeouts.")
@@ -128,6 +134,12 @@ def main() -> None:
     if args.status:
         from jarvis_guardian.cli._server import cmd_status
         sys.exit(cmd_status())
+
+    # argparse gives "" for a bare --security-scan and None when it is absent,
+    # so test against None: "" means "scan the current directory".
+    if args.security_scan is not None:
+        from jarvis_guardian.cli._secscan import run as cmd_security_scan
+        sys.exit(cmd_security_scan(args.security_scan, quiet=args.quiet))
 
     if args.enable_gateway:
         from jarvis_guardian.cli._server import cmd_enable_gateway
