@@ -380,23 +380,44 @@ Report: https://guardian.example.com/security-scan/scan_9f21c4e7a8b3
 It **exits non-zero when a credential is found**, so CI can gate on it. PII
 alone exits zero — a person's name in a test fixture is not a build failure.
 
-**What is sent** is the text of the files, because detection lives on the
-server: the regex bank, the validators and the NER ensemble are not things
-you ship to every laptop. **What is kept** is the file path, the line, the
-entity type, the severity and a masked preview — never the file contents,
-and never the detected value. The report is built to be shared, so it must
-not be a second copy of the secrets it reports.
+**It reads documents too.** Office files, PDFs, images and mail are
+containers, not text — a `.docx` is a zip and a scanned invoice is a picture
+of words. None survive a UTF-8 decode, so a folder of contracts used to scan
+*clean*. Apache Tika now reads them, with OCR for the ones that are
+pictures.
+
+**What is sent** depends on what the file is, and the difference matters:
+
+| | what leaves the machine |
+|---|---|
+| Source and config files | the **text**, decoded here |
+| Office, PDF, image, mail | the **document itself** |
+
+Detection lives on the server — the regex bank, the validators and the NER
+ensemble are not things you ship to every laptop — and so does extraction,
+because Tika is Java and cannot be embedded in a pip-installed agent. If
+uploading documents is wrong for your environment, the server operator can
+switch extraction off; they are then reported as skipped, never as scanned.
+
+**What is kept** is the file path, the line, the entity type, the severity
+and a masked preview — never the file contents, and never the detected
+value. The report is built to be shared, so it must not be a second copy of
+the secrets it reports.
 
 Dependencies, build output, binaries and lockfiles are skipped before they
-are opened, which is most of the speed. Batches upload four at a time.
+are opened, which is most of the speed. Batches upload four at a time;
+documents travel in their own, smaller batches and are capped at 25 MB each.
+
+The report arranges everything as a **folder tree** — sensitive files out of
+total at every level, down to each file and what is in it.
 
 The report is filed under your username, your email, and a **device id** —
 a random identifier written once to the agent's config, not a MAC address
 or disk serial. That device id is what lets the printed link open the
 report on a machine that has never signed in to the dashboard.
 
-To scan a repository you do not have checked out — or every repo in an org
-— use **Security scans** in the dashboard instead; the server clones it.
+Findings are graded by the sensitivity labels your organisation has defined
+on the server, so a report is written in the words people there already use.
 
 ## Command Reference
 
@@ -405,7 +426,7 @@ To scan a repository you do not have checked out — or every repo in an org
 | `jarvis-guardian --login [--server-url URL]` | Browser sign-in; fetches and stores your key |
 | `jarvis-guardian --set-server URL` | Point at a different Jarvis Server (clears the old server's key automatically) |
 | `jarvis-guardian --status` | Show config, server reachability, and the timeout ladder |
-| `jarvis-guardian --security-scan [FOLDER]` | Scan a project for secrets and sensitive data; publishes a report on the server and prints its link. Exits non-zero if a credential was found |
+| `jarvis-guardian --security-scan [FOLDER]` | Scan a project for secrets and sensitive data — source files, Office documents, PDFs and images. Publishes a report on the server and prints its link. Exits non-zero if a credential was found |
 | `jarvis-guardian --configure-timeout [SECONDS]` | Show or set the per-request timeout (default 600). The IDE hook timeout is derived from it — re-run `--guard` afterwards |
 | `jarvis-guardian --configure-timeout N --dialog-timeout M` | Also set how long the review dialog waits (default 300; expiry = Stop) |
 | `jarvis-guardian --guard [claude\|cursor\|codex\|all]` | (Re)install IDE hooks (default: all) |
