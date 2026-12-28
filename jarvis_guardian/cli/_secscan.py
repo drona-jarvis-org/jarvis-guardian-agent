@@ -407,7 +407,12 @@ def run(folder: str = "", *, quiet: bool = False) -> int:
 
     say("")
     skipped = done["skipped"]
-    if not total:
+    if not total and not done["files"]:
+        # Nothing was examined at all. A tick here would be a clean bill of
+        # health for a scan that looked at nothing.
+        say(f"✗ Nothing was scanned: all {skipped} file(s) could not be read.")
+        say("  The report says why. This is not a clean result.")
+    elif not total:
         say(f"✓ No secrets or sensitive data found in {done['files']} file(s).")
         # A clean verdict over files nobody could read is the one output
         # this tool must never print without a caveat.

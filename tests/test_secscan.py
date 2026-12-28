@@ -220,7 +220,7 @@ def test_read_bytes_refuses_what_it_cannot_send(tmp_path, monkeypatch):
 
 # ── a clean verdict must never cover files nobody read ──────────────────────
 
-def _clean_run(capsys, monkeypatch, tmp_path, *, skipped):
+def _clean_run(capsys, monkeypatch, tmp_path, *, skipped, scanned=2):
     """Run a scan whose batch comes back clean, with `skipped` unread files."""
     from jarvis_guardian.cli import _secscan
 
@@ -228,7 +228,7 @@ def _clean_run(capsys, monkeypatch, tmp_path, *, skipped):
 
     def fake_call(method, path, payload=None, timeout=None):
         if path.endswith("/batch"):
-            return {"files": 2, "skipped": skipped, "findings": 0}
+            return {"files": scanned, "skipped": skipped, "findings": 0}
         if path.endswith("/finish"):
             return {"summary": {"total": 0, "by_severity": {}, "by_kind": {}},
                     "report_url": "http://example.test/r"}
@@ -236,7 +236,7 @@ def _clean_run(capsys, monkeypatch, tmp_path, *, skipped):
 
     monkeypatch.setattr(_secscan, "_call", fake_call)
     monkeypatch.setattr(_secscan, "discover",
-                        lambda root: [tmp_path / "a.txt"] * (2 + skipped))
+                        lambda root: [tmp_path / "a.txt"] * (scanned + skipped))
     monkeypatch.setattr(_secscan, "batches",
                         lambda root, paths: iter([[{"path": "a.txt", "content": "x"}]]))
     monkeypatch.setattr(_secscan, "project_context",
@@ -268,3 +268,13 @@ def test_a_fully_read_clean_scan_says_nothing_extra(capsys, monkeypatch, tmp_pat
     out = _clean_run(capsys, monkeypatch, tmp_path, skipped=0)
     assert "No secrets or sensitive data found" in out
     assert "could not be read" not in out
+
+
+def test_a_scan_that_examined_nothing_does_not_get_a_tick(
+        capsys, monkeypatch, tmp_path):
+    """Zero findings over zero readable files is not a clean result, and a
+    tick in front of it reads as one."""
+    out = _clean_run(capsys, monkeypatch, tmp_path, skipped=3, scanned=0)
+    assert "✓" not in out.split("Report:")[0]
+    assert "Nothing was scanned" in out
+    assert "not a clean result" in out
