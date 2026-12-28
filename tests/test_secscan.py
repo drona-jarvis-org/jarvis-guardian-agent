@@ -278,3 +278,28 @@ def test_a_scan_that_examined_nothing_does_not_get_a_tick(
     assert "✓" not in out.split("Report:")[0]
     assert "Nothing was scanned" in out
     assert "not a clean result" in out
+
+
+# ── turning the gateway off must not depend on the key still matching ───────
+
+def test_a_stale_gateway_url_is_still_recognised_as_ours(monkeypatch):
+    """--disable-gateway compared ANTHROPIC_BASE_URL against a URL built
+    from the CURRENT api_key, so after any re-login it refused to remove
+    the stale pointer -- leaving the gateway impossible to switch off in
+    precisely the state where it is already broken."""
+    from jarvis_guardian.cli import _server
+
+    monkeypatch.setattr(_server, "read_config",
+                        lambda: {"server_url": "http://guardian.test",
+                                 "api_key": "jgk_NEW"})
+    assert _server.gateway_url() == "http://guardian.test/api/v1/gateway/claude/jgk_NEW"
+    assert _server.is_jarvis_gateway("http://guardian.test/api/v1/gateway/claude/jgk_OLD")
+    assert _server.is_jarvis_gateway(_server.gateway_url())
+
+
+def test_someone_elses_base_url_is_left_alone():
+    from jarvis_guardian.cli import _server
+
+    assert not _server.is_jarvis_gateway("https://api.anthropic.com")
+    assert not _server.is_jarvis_gateway("https://corp-proxy.internal/v1")
+    assert not _server.is_jarvis_gateway("")

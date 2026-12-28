@@ -564,12 +564,32 @@ def url_decision(url: str, tool: str, source: str, action: str) -> None:
 _CLAUDE_SETTINGS_PATH = Path.home() / ".claude" / "settings.json"
 
 
+_GATEWAY_PATH = "/api/v1/gateway/claude/"
+
+
 def gateway_url() -> str:
     cfg = read_config()
     url, key = cfg.get("server_url", "").rstrip("/"), cfg.get("api_key", "")
     if not url or not key:
         return ""
-    return f"{url}/api/v1/gateway/claude/{key}"
+    return f"{url}{_GATEWAY_PATH}{key}"
+
+
+def is_jarvis_gateway(url: str) -> bool:
+    """Is this ANTHROPIC_BASE_URL one of ours, whatever key it embeds?
+
+    Deliberately not an equality test against gateway_url(). That URL
+    carries the CURRENT api_key, so after any re-login the stale value in
+    settings.json no longer matches -- and --disable-gateway then refused
+    to remove it, which left the gateway impossible to turn off through
+    the tool in exactly the state where you most want to: pointing at our
+    host with a key the server no longer accepts.
+
+    The path segment is specific to this product, so it identifies a
+    Jarvis gateway without needing the key to line up. Anything else --
+    a corporate proxy, another vendor's endpoint -- is still left alone.
+    """
+    return bool(url) and _GATEWAY_PATH in url
 
 
 def request_routed_through_gateway() -> bool:
@@ -645,9 +665,11 @@ def cmd_disable_gateway() -> int:
     if not current:
         print("Gateway was not enabled (no ANTHROPIC_BASE_URL set).")
         return 0
-    if current != gateway_url():
+    if not is_jarvis_gateway(current):
         print("ANTHROPIC_BASE_URL is set to something other than the Jarvis gateway — leaving it untouched.")
         return 1
+    if current != gateway_url():
+        print("  (it pointed at the gateway with an older api_key)")
     env.pop("ANTHROPIC_BASE_URL", None)
     settings["env"] = env
     _write_claude_settings(settings)
