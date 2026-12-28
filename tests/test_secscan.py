@@ -1,4 +1,5 @@
 """The agent's --security-scan: what it walks, and what it reports itself as."""
+import base64 as _b64
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,7 @@ AWS_ID = "AKIA" + "1234567890ABCDEF"
 
 @pytest.mark.parametrize("rel", [
     "node_modules/pkg/index.js", ".git/config", "dist/app.min.js",
-    "yarn.lock", "img/logo.png", "x/__pycache__/y.pyc", ".venv/lib/s.py",
+    "yarn.lock", "img/logo.ico", "x/__pycache__/y.pyc", ".venv/lib/s.py",
 ])
 def test_noise_is_skipped(rel):
     assert _secscan._skip(rel) is True
@@ -114,3 +115,104 @@ def test_the_printed_link_carries_the_device_id():
     u2 = _secscan._with_device("https://g/x?a=1", "dev_x1")
     assert u2 == "https://g/x?a=1&d=dev_x1"
     assert _secscan._with_device("", "dev_x1") == ""
+
+
+# ── Documents ───────────────────────────────────────────────────────────────
+# Office files, PDFs and images are containers, not text. The agent cannot
+# read them -- Tika is Java and cannot be embedded in a pip package -- so it
+# uploads the bytes and the server extracts. These tests cover the handover.
+
+@pytest.mark.parametrize("name", [
+    "contract.pdf", "Q3.xlsx", "notes.docx", "deck.pptx", "photo.JPEG",
+    "scan.tiff", "letter.rtf", "mail.eml",
+])
+def test_documents_are_recognised(name, tmp_path):
+    assert _secscan.is_document(tmp_path / name)
+
+
+@pytest.mark.parametrize("name", ["main.py", "README.md", "a.yml", "Makefile"])
+def test_source_files_are_not_documents(name, tmp_path):
+    assert not _secscan.is_document(tmp_path / name)
+
+
+def test_documents_are_no_longer_skipped_by_name():
+    """They used to be: *.pdf and the image suffixes were in SKIP_GLOBS, so
+    a folder of contracts scanned clean because nothing in it was read."""
+    for rel in ("docs/contract.pdf", "img/receipt.png", "q3.xlsx"):
+        assert not _secscan._skip(rel)
+
+
+def test_binaries_with_no_text_in_them_are_still_skipped():
+    for rel in ("app.exe", "lib.so", "bundle.zip", "clip.mp4", "font.woff2"):
+        assert _secscan._skip(rel)
+
+
+def test_a_document_is_uploaded_as_base64(tmp_path):
+    raw = b"%PDF-1.7\x00\x01binary\xff"
+    (tmp_path / "a.pdf").write_bytes(raw)
+    (tmp_path / "b.py").write_text("x = 1\n" * 4)
+
+    sent = list(_secscan.batches(tmp_path, _secscan.discover(tmp_path)))
+    flat = [f for batch in sent for f in batch]
+    doc = next(f for f in flat if f["path"] == "a.pdf")
+    src = next(f for f in flat if f["path"] == "b.py")
+
+    assert doc["encoding"] == "base64"
+    assert _b64.b64decode(doc["content"]) == raw
+    assert src["encoding"] == "text" and src["content"].startswith("x = 1")
+
+
+def test_text_and_documents_travel_in_separate_batches(tmp_path):
+    for i in range(3):
+        (tmp_path / f"f{i}.py").write_text("import os\n" * 20)
+        (tmp_path / f"d{i}.pdf").write_bytes(b"%PDF" + b"x" * 500)
+
+    for batch in _secscan.batches(tmp_path, _secscan.discover(tmp_path)):
+        kinds = {f["encoding"] for f in batch}
+        assert len(kinds) == 1, f"mixed batch: {kinds}"
+
+
+def test_a_document_batch_is_bounded_by_bytes(tmp_path, monkeypatch):
+    monkeypatch.setattr(_secscan, "DOC_BATCH_BYTES", 2000)
+    for i in range(5):
+        (tmp_path / f"d{i}.pdf").write_bytes(b"%PDF" + b"x" * 900)
+    batches = list(_secscan.batches(tmp_path, _secscan.discover(tmp_path)))
+    assert len(batches) > 1
+    for batch in batches:
+        raw = sum(len(_b64.b64decode(f["content"])) for f in batch)
+        assert raw <= 2000 + 904      # one file may exceed it on its own
+
+
+def test_every_document_reaches_a_batch_exactly_once(tmp_path):
+    names = {f"doc{i}.pdf" for i in range(9)} | {f"src{i}.py" for i in range(9)}
+    for n in names:
+        if n.endswith(".pdf"):
+            (tmp_path / n).write_bytes(b"%PDF" + b"y" * 200)
+        else:
+            (tmp_path / n).write_text("value = 1\n" * 10)
+    seen = [f["path"] for b in _secscan.batches(tmp_path, _secscan.discover(tmp_path))
+            for f in b]
+    assert sorted(seen) == sorted(names)
+    assert len(seen) == len(set(seen))
+
+
+def test_an_oversize_document_is_never_discovered(tmp_path, monkeypatch):
+    monkeypatch.setattr(_secscan, "MAX_DOC_BYTES", 1000)
+    (tmp_path / "huge.pdf").write_bytes(b"%PDF" + b"x" * 5000)
+    (tmp_path / "small.pdf").write_bytes(b"%PDF" + b"x" * 100)
+    found = {p.name for p in _secscan.discover(tmp_path)}
+    assert found == {"small.pdf"}
+
+
+def test_a_large_source_file_is_still_truncated_not_dropped(tmp_path):
+    """Source files are read to MAX_FILE_BYTES; only documents get the
+    larger ceiling, because a PDF's text is not in its first megabyte."""
+    (tmp_path / "big.py").write_text("a = 1\n" * 400_000)
+    text = _secscan.read_text(tmp_path / "big.py")
+    assert text is not None and len(text) <= _secscan.MAX_FILE_BYTES
+
+
+def test_read_bytes_refuses_what_it_cannot_send(tmp_path, monkeypatch):
+    monkeypatch.setattr(_secscan, "MAX_DOC_BYTES", 50)
+    (tmp_path / "x.pdf").write_bytes(b"x" * 500)
+    assert _secscan.read_bytes(tmp_path / "x.pdf") is None

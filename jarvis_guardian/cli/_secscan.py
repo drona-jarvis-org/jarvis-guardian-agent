@@ -28,6 +28,7 @@ waiting for round trips.
 """
 from __future__ import annotations
 
+import base64
 import fnmatch
 import json
 import os
@@ -61,15 +62,40 @@ SKIP_GLOBS = (
     "yarn.lock", "poetry.lock", "Pipfile.lock", "go.sum", "Cargo.lock",
     "*.pyc", "*.pyo", "*.so", "*.dylib", "*.dll", "*.exe", "*.bin",
     "*.zip", "*.tar", "*.gz", "*.bz2", "*.xz", "*.7z", "*.rar",
-    "*.jpg", "*.jpeg", "*.png", "*.gif", "*.bmp", "*.ico", "*.svg",
-    "*.webp", "*.mp3", "*.mp4", "*.avi", "*.mov", "*.woff", "*.woff2",
-    "*.ttf", "*.eot", "*.pdf", "*.class", "*.jar", "*.war", "*.o", "*.a",
+    "*.ico", "*.mp3", "*.mp4", "*.avi", "*.mov", "*.woff", "*.woff2",
+    "*.ttf", "*.eot", "*.class", "*.jar", "*.war", "*.o", "*.a",
 )
 
+# Documents: not text, but they hold text. These are uploaded as bytes and
+# read by Tika on the server, because Tika is Java and cannot be embedded in
+# a pip-installed agent. For these formats the file itself leaves the
+# machine -- unlike source files, where only decoded text is sent.
+#
+# This list and the server's must agree. They are duplicated rather than
+# shared because the agent installs on its own, with no server package to
+# import; the server re-checks every suffix it is handed.
+DOC_SUFFIXES = frozenset({
+    ".docx", ".doc", ".docm", ".dotx",
+    ".xlsx", ".xls", ".xlsm", ".xltx",
+    ".pptx", ".ppt", ".pptm", ".potx",
+    ".odt", ".ods", ".odp", ".rtf",
+    ".pages", ".numbers", ".key",
+    ".pdf",
+    ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".gif", ".webp",
+    ".eml", ".msg",
+})
+
 MAX_FILE_BYTES = 1_000_000
+# A document is read whole -- a PDF's text is not in its first megabyte the
+# way a source file's secrets are.
+MAX_DOC_BYTES = 25_000_000
 MIN_FILE_BYTES = 8
 BATCH_FILES = 40
 BATCH_BYTES = 4_000_000
+# Documents go in their own, smaller batches: they are base64-encoded on the
+# wire (a third larger again) and one of them can be 25 MB on its own.
+DOC_BATCH_FILES = 4
+DOC_BATCH_BYTES = 24_000_000
 UPLOAD_WORKERS = 4
 BATCH_TIMEOUT_S = 300
 
@@ -166,8 +192,26 @@ def discover(root: Path) -> list[Path]:
                 continue
             if _skip(str(p.relative_to(root))):
                 continue
+            if is_document(p) and size > MAX_DOC_BYTES:
+                continue
             found.append(p)
     return sorted(found)
+
+
+def is_document(path: Path) -> bool:
+    """True for a file whose text has to be extracted rather than decoded."""
+    return path.suffix.lower() in DOC_SUFFIXES
+
+
+def read_bytes(path: Path) -> bytes | None:
+    """A document's bytes, for the server to extract text from."""
+    try:
+        raw = path.open("rb").read(MAX_DOC_BYTES + 1)
+    except OSError:
+        return None
+    if len(raw) > MAX_DOC_BYTES or not raw:
+        return None
+    return raw
 
 
 def read_text(path: Path) -> str | None:
@@ -190,20 +234,49 @@ def batches(root: Path, paths: list[Path]):
 
     Bytes matter more than count: forty 500 KB files is a 20 MB request the
     server will refuse, while forty 200-byte config files is nothing.
+
+    Text and documents are batched separately. They have different size
+    profiles -- a source file is kilobytes, a scanned PDF is megabytes --
+    and mixing them means either tiny text batches or document batches the
+    server rejects.
     """
-    batch: list[dict] = []
-    size = 0
+    text_batch: list[dict] = []
+    text_size = 0
+    doc_batch: list[dict] = []
+    doc_size = 0
+
     for p in paths:
+        rel = str(p.relative_to(root))
+        if is_document(p):
+            raw = read_bytes(p)
+            if raw is None:
+                continue
+            if doc_batch and (len(doc_batch) >= DOC_BATCH_FILES
+                              or doc_size + len(raw) > DOC_BATCH_BYTES):
+                yield doc_batch
+                doc_batch, doc_size = [], 0
+            doc_batch.append({
+                "path": rel,
+                "content": base64.b64encode(raw).decode("ascii"),
+                "encoding": "base64",
+            })
+            doc_size += len(raw)
+            continue
+
         text = read_text(p)
         if text is None:
             continue
-        if batch and (len(batch) >= BATCH_FILES or size + len(text) > BATCH_BYTES):
-            yield batch
-            batch, size = [], 0
-        batch.append({"path": str(p.relative_to(root)), "content": text})
-        size += len(text)
-    if batch:
-        yield batch
+        if text_batch and (len(text_batch) >= BATCH_FILES
+                           or text_size + len(text) > BATCH_BYTES):
+            yield text_batch
+            text_batch, text_size = [], 0
+        text_batch.append({"path": rel, "content": text, "encoding": "text"})
+        text_size += len(text)
+
+    if text_batch:
+        yield text_batch
+    if doc_batch:
+        yield doc_batch
 
 
 # ── Talking to the server ───────────────────────────────────────────────────
