@@ -216,3 +216,55 @@ def test_read_bytes_refuses_what_it_cannot_send(tmp_path, monkeypatch):
     monkeypatch.setattr(_secscan, "MAX_DOC_BYTES", 50)
     (tmp_path / "x.pdf").write_bytes(b"x" * 500)
     assert _secscan.read_bytes(tmp_path / "x.pdf") is None
+
+
+# ── a clean verdict must never cover files nobody read ──────────────────────
+
+def _clean_run(capsys, monkeypatch, tmp_path, *, skipped):
+    """Run a scan whose batch comes back clean, with `skipped` unread files."""
+    from jarvis_guardian.cli import _secscan
+
+    (tmp_path / "a.txt").write_text("nothing here")
+
+    def fake_call(method, path, payload=None, timeout=None):
+        if path.endswith("/batch"):
+            return {"files": 2, "skipped": skipped, "findings": 0}
+        if path.endswith("/finish"):
+            return {"summary": {"total": 0, "by_severity": {}, "by_kind": {}},
+                    "report_url": "http://example.test/r"}
+        return {"scan_id": "scan_t", "report_url": "http://example.test/r"}
+
+    monkeypatch.setattr(_secscan, "_call", fake_call)
+    monkeypatch.setattr(_secscan, "discover",
+                        lambda root: [tmp_path / "a.txt"] * (2 + skipped))
+    monkeypatch.setattr(_secscan, "batches",
+                        lambda root, paths: iter([[{"path": "a.txt", "content": "x"}]]))
+    monkeypatch.setattr(_secscan, "project_context",
+                        lambda root: {"device_id": "dev_test",
+                                      "project_name": "p",
+                                      "folder_path": str(root), "hostname": "h",
+                                      "username": "u", "email": "",
+                                      "repo_name": "", "repo_branch": ""})
+    monkeypatch.setattr(_secscan, "read_config",
+                        lambda: {"server_url": "http://example.test",
+                                 "api_key": "k"})
+    _secscan.run(str(tmp_path))
+    return capsys.readouterr().out
+
+
+def test_the_clean_message_names_files_that_could_not_be_read(
+        capsys, monkeypatch, tmp_path):
+    """Found end to end: a folder of documents reported "No secrets or
+    sensitive data found in 2 file(s)" while two more had failed to extract
+    and were never scanned at all. A clean verdict over files nobody read is
+    the one line this tool must never print on its own."""
+    out = _clean_run(capsys, monkeypatch, tmp_path, skipped=2)
+    assert "No secrets or sensitive data found" in out
+    assert "2 file(s) could not be read" in out
+    assert "NOT scanned" in out
+
+
+def test_a_fully_read_clean_scan_says_nothing_extra(capsys, monkeypatch, tmp_path):
+    out = _clean_run(capsys, monkeypatch, tmp_path, skipped=0)
+    assert "No secrets or sensitive data found" in out
+    assert "could not be read" not in out

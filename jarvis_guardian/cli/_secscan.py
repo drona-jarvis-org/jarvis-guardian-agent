@@ -366,7 +366,7 @@ def run(folder: str = "", *, quiet: bool = False) -> int:
         return 0
 
     t0 = time.time()
-    done = {"files": 0, "findings": 0, "batches": 0}
+    done = {"files": 0, "skipped": 0, "findings": 0, "batches": 0}
     todo = list(batches(root, paths))
 
     def send(batch: list[dict]) -> dict | None:
@@ -381,11 +381,16 @@ def run(folder: str = "", *, quiet: bool = False) -> int:
             done["batches"] += 1
             if res:
                 done["files"] += res.get("files", n)
+                done["skipped"] += res.get("skipped", 0)
                 done["findings"] += res.get("findings", 0)
             if not quiet:
                 pct = 100 * done["batches"] // max(1, len(todo))
+                # Count skipped files in the numerator. Without them the
+                # progress line stalls at "2/4" on a folder of documents
+                # and reads like the scan quietly gave up.
+                seen = done["files"] + done["skipped"]
                 print(f"\r  scanning… {pct:3d}%  "
-                      f"{done['files']}/{len(paths)} files  "
+                      f"{seen}/{len(paths)} files  "
                       f"{done['findings']} finding(s)", end="", flush=True)
     say("")
 
@@ -401,8 +406,14 @@ def run(folder: str = "", *, quiet: bool = False) -> int:
     secrets = (summary.get("by_kind") or {}).get("secret", 0)
 
     say("")
+    skipped = done["skipped"]
     if not total:
         say(f"✓ No secrets or sensitive data found in {done['files']} file(s).")
+        # A clean verdict over files nobody could read is the one output
+        # this tool must never print without a caveat.
+        if skipped:
+            say(f"  {skipped} file(s) could not be read and were NOT scanned."
+                f" See the report.")
     else:
         say(f"⚠ {total} finding(s) across {summary.get('files_with_findings', 0)} file(s)"
             f" in {time.time() - t0:.1f}s")
@@ -410,6 +421,8 @@ def run(folder: str = "", *, quiet: bool = False) -> int:
                 if by_sev.get(k)]
         if bits:
             say(f"  {' · '.join(bits)}")
+        if skipped:
+            say(f"  {skipped} file(s) could not be read and were NOT scanned.")
         if secrets:
             say(f"  {secrets} credential(s) — rotate these, do not just delete the line")
     if report_url:
